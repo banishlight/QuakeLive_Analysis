@@ -1,12 +1,28 @@
 # QuakeLive_Analysis
-The parser is heavily influenced by [this library written in scalla](https://github.com/vincasmiliunas/Quake-Live-Demo-Parser), however after after having issues building the project due to its age (uses old Java version etc) I decided to rewrite in C++ in something that is a little more stable.  It seems simpler and more productive to learn how it works and rewrite it rather than fighting with old libraries and maven.
+The goal of this project is to design an AI that can coach players on how to improve at playing Quake Live.  I want the AI to analyze the players gameplay from a number of different perspectives.
+- Mechanics
+    - Aim
+        - Tracking
+        - Flick
+        - Projectile
+    - Movement
+        - Bunnyhopping
+        - Circle jumps
+        - Rocket jumps
+        - Plasma boosts
+- Game Sense
+    - Timings
+    - Enemy movement prediction
+    - Positioning
+    - Weapon selection
+    - Pathing
 
-The analytics on the parsed data will be done in Python using matplotlib
-
-Looks like [this](https://github.com/mightycow/uberdemotools/blob/develop/CUSTOM_PARSING.md) repo has details on how to parse quake demos.  This will be used as the basis for parsing the demos.
+The goal is to then have this tool hook into the game and show the keymoments to the player and show the feedback to the player.
 
 
 ## Parsing
+The parser is heavily influenced by [this library written in scalla](https://github.com/vincasmiliunas/Quake-Live-Demo-Parser), however after after having issues building the project due to its age (uses old Java version etc) I decided to rewrite in C++ in something that is a little more stable.  It seems simpler and more productive to learn how it works and rewrite it rather than fighting with old libraries and maven.
+
 Majority of this is directly from the Uber Tools parsing explanation:
 ```
 Quake demos are sequences of message bundles (let's call them
