@@ -17,7 +17,7 @@ The goal of this project is to design an AI that can coach players on how to imp
     - Weapon selection
     - Pathing
 
-The goal is to then have this tool hook into the game and show the keymoments to the player and show the feedback to the player.
+The goal is to then have this tool hook into the game and show the keymoments to the player and show the feedback to the player in game.
 
 
 ## Parsing
