@@ -207,16 +207,17 @@ private:
 
     void gamestate(Msg& m) {
         cmdSeq = m.bits(32);
-        cs.clear();
+        std::map<int, std::string> next;  // kept only if the whole gamestate reads cleanly
         baselines.clear();
         snaps = {};
         for (int c; (c = m.bits(8)) != SVC_EOF;) {
-            if (c == SVC_CONFIGSTRING) { int i = m.bits(16); cs[i] = m.str(); }
+            if (c == SVC_CONFIGSTRING) { int i = m.bits(16); next[i] = m.str(); }
             else if (c == SVC_BASELINE) { int n = m.bits(10); readEntity(m, Entity{}, baselines[n], n); }
             else throw std::runtime_error("bad gamestate");
         }
         clientNum = m.bits(32);
         m.bits(32);  // checksum feed
+        cs = std::move(next);
         if (onGamestate) onGamestate();
     }
 

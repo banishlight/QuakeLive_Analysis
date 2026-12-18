@@ -99,11 +99,13 @@ int main(int argc, char** argv) {
     demo.onSnapshot = [&](const Snapshot& s) {
         auto& cs = demo.cs;
         const Player &ps = s.ps, &old = prev.ps;
-        bool active = info(cs[0], "g_gameState") == "IN_PROGRESS" && cs[14] != "1";  // match on, not intermission
+        double t = (s.serverTime - std::atoi(cs[13].c_str())) / 1000.0;  // seconds since match start
+        bool active = info(cs[0], "g_gameState").empty()  // 2008 beta has no game state: the match is the first timelimit
+            ? t <= 60 * std::atof(info(cs[0], "timelimit").c_str())
+            : info(cs[0], "g_gameState") == "IN_PROGRESS" && cs[14] != "1";  // match on, not intermission
         // Compare with the previous snapshot only if it shows the same player, in the same life, during the match.
         bool continuing = active && wasActive && old.clientNum == ps.clientNum &&
                           old.persistant[PERS_SPAWN_COUNT] == ps.persistant[PERS_SPAWN_COUNT];
-        double t = (s.serverTime - std::atoi(cs[13].c_str())) / 1000.0;  // seconds since match start
 
         // Where everyone is: the followed player comes from the player state, the rest from entities.
         int pov = ps.clientNum;
@@ -183,7 +185,8 @@ int main(int argc, char** argv) {
     } catch (const std::exception& e) {
         std::cerr << "warning: stopped early: " << e.what() << "\n";
     }
-    if (info(demo.cs[0], "g_gametype") != "1") return std::cerr << "not a duel demo\n", 1;
+    if (demo.cs[0].empty()) return std::cerr << "no gamestate: demo is damaged\n", 1;
+    if (info(demo.cs[0], "g_gametype") != "1") return std::cerr << "not a duel demo (g_gametype " << info(demo.cs[0], "g_gametype") << ")\n", 1;
 
     json players = json::array(), official = serverStats(scores);
     for (auto& [c, n] : names) {

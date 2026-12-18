@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quake Live duel demos, 2008–2017</title>
+<style>
+:root { color-scheme: light; --bg: #fff; --panel: #f6f6f6; --line: #e2e2e2; --text: #191919; --muted: #666; --series: #257de0; --win: #191919; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --bg: #191919; --panel: #222; --line: #333; --text: #efefef; --muted: #9c9c9c; --series: #338ced; --win: #fff; } }
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+header { display: flex; gap: 16px; align-items: baseline; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 18px; margin: 0; } h2 { font-size: 16px; margin: 0 0 4px; } h3 { font-size: 13px; color: var(--muted); margin: 20px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+.muted { color: var(--muted); } input { margin-left: auto; padding: 6px 10px; width: 260px; font: inherit; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+#timeline { padding: 8px 24px 16px; border-bottom: 1px solid var(--line); }
+.year { display: grid; grid-template-columns: 48px 1fr; border-top: 1px solid var(--line); }
+.year > b { padding-top: 6px; font-size: 13px; } .months { display: grid; grid-template-columns: 48px 1fr; font-size: 11px; }
+.track { position: relative; margin: 6px 0; } .ticks { position: relative; height: 16px; } .ticks span { position: absolute; }
+.ev { position: absolute; height: 12px; min-width: 6px; padding: 0; border: 0; border-radius: 4px; background: var(--series); cursor: pointer; }
+.ev.undated { background: transparent; border: 2px dashed var(--series); height: 12px; box-sizing: border-box; }
+.ev.dim { opacity: .15; } .ev:hover, .ev:focus-visible, .ev.sel { outline: 2px solid var(--text); outline-offset: 1px; }
+.gutter { position: absolute; left: 94%; top: -2px; bottom: -2px; border-left: 1px dashed var(--line); }
+main { display: grid; grid-template-columns: 320px 1fr; min-height: 60vh; }
+nav { border-right: 1px solid var(--line); overflow-y: auto; max-height: 70vh; }
+nav button { display: grid; grid-template-columns: 78px 1fr auto; gap: 8px; width: 100%; padding: 4px 24px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+nav button:hover, nav button.sel { background: var(--panel); } nav h4 { margin: 12px 24px 4px; }
+article { padding: 16px 24px; overflow-x: auto; }
+.bracket { display: flex; gap: 16px; align-items: stretch; } .col { display: flex; flex-direction: column; justify-content: space-around; gap: 8px; min-width: 190px; }
+.col > .muted { font-size: 12px; } .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.series { display: grid; grid-template-columns: 1fr auto; width: 190px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+.series .w { color: var(--win); font-weight: 600; } .series.sel { outline: 2px solid var(--series); }
+table { border-collapse: collapse; margin-top: 8px; } td, th { padding: 4px 12px 4px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+td a { color: var(--series); } #tip { position: fixed; pointer-events: none; padding: 6px 10px; border-radius: 6px; background: var(--text); color: var(--bg); font-size: 12px; display: none; }
+details summary { cursor: pointer; margin: 6px 0; }
+</style>
+</head>
+<body>
+<header><h1>Quake Live duel demos</h1><span class="muted" id="summary"></span><input id="q" type="search" placeholder="Filter by event or player"></header>
+<section id="timeline"></section>
+<main><nav id="list"></nav><article id="event"><p class="muted">Pick an event on the timeline or in the list.</p></article></main>
+<div id="tip" role="tooltip"></div>
+<script src="data.js"></script>
+<script>
+const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const events = DATA.events.map((e, id) => ({ ...e, id,
+  players: [...new Set(e.stages.flatMap(s => s.series.flatMap(x => x.p)))].join(" ").toLowerCase() }));
+const frac = d => (new Date(d) - new Date(d.slice(0, 4))) / 3.16e10 * 0.94;  // year fraction, scaled to the dated area
+const fmt = d => d ? `${+d.slice(8)} ${MONTHS[d.slice(5, 7) - 1]}` : "";
+const when = e => e.start ? (e.start === e.end ? fmt(e.start) : `${fmt(e.start)} – ${fmt(e.end)}`) + ` ${e.year}` : `${e.year}, date unknown`;
+$("#summary").textContent = `${events.length} events · ${events.reduce((n, e) => n + e.demos, 0).toLocaleString()} demos`;
+
+// Timeline: one row per year, each event a bar from its first to last demo date, packed into lanes.
+let html = `<div class="months"><span></span><div class="ticks">${MONTHS.map((m, i) => `<span style="left:${i / 12 * 94}%">${m}</span>`).join("")}<span style="left:94.5%">undated</span></div></div>`;
+for (const year of [...new Set(events.map(e => e.year))]) {
+  const lanes = [], bars = events.filter(e => e.year === year).map(e => {
+    const x = e.start ? frac(e.start) : 0.945 + (e.id % 5) * 0.01, w = e.start ? Math.max(frac(e.end) - x, 0.004) : 0.004;
+    let lane = lanes.findIndex(end => end + 0.006 < x); if (lane < 0) lane = lanes.push(0) - 1;
+    lanes[lane] = x + w;
+    return `<button class="ev${e.start ? "" : " undated"}" data-id="${e.id}" aria-label="${esc(e.name)}, ${when(e)}, ${e.demos} demos" style="left:${x * 100}%;width:${w * 100}%;top:${lane * 16}px"></button>`;
+  });
+  html += `<div class="year"><b>${year}</b><div class="track" style="height:${lanes.length * 16}px"><div class="gutter"></div>${bars.join("")}</div></div>`;
+}
+$("#timeline").innerHTML = html;
+
+const tip = $("#tip"), showTip = (el, x, y) => { const e = events[el.dataset.id];
+  tip.innerHTML = `<b>${esc(e.name)}</b><br>${when(e)}<br>${e.demos} demos · ${e.stages.length} stages`;
+  Object.assign(tip.style, { display: "block", left: `${Math.min(x + 12, innerWidth - 280)}px`, top: `${y + 14}px` }); };
+document.querySelectorAll(".ev").forEach(el => {
+  el.onpointermove = ev => showTip(el, ev.clientX, ev.clientY);
+  el.onfocus = () => { const r = el.getBoundingClientRect(); showTip(el, r.left, r.bottom); };
+  el.onpointerleave = el.onblur = () => tip.style.display = "none";
+  el.onclick = () => location.hash = el.dataset.id;
+});
+
+// List (also the table view of the timeline), filtered by the search box.
+function renderList() {
+  const q = $("#q").value.trim().toLowerCase(), hit = e => !q || e.name.toLowerCase().includes(q) || e.players.includes(q);
+  document.querySelectorAll(".ev").forEach(el => el.classList.toggle("dim", !hit(events[el.dataset.id])));
+  let year, out = "";
+  for (const e of events.filter(hit)) {
+    if (e.year !== year) out += `<h4>${year = e.year}</h4>`;
+    out += `<button data-id="${e.id}"><span class="muted">${e.start ? fmt(e.start) : "?"}</span><span>${esc(e.name)}</span><span class="muted">${e.demos}</span></button>`;
+  }
+  $("#list").innerHTML = out || `<p class="muted" style="padding:0 24px">No events match.</p>`;
+  $("#list").querySelectorAll("button").forEach(b => b.onclick = () => location.hash = b.dataset.id);
+}
+$("#q").oninput = renderList;
+
+// Event view: groups as series grids, playoffs as bracket columns (winners then losers side), the rest folded away.
+const card = (s, key) => { const w = s.w[0] === s.w[1] ? -1 : +(s.w[1] > s.w[0]);
+  return `<button class="series" data-key="${key}">${s.p.map((p, i) => `<span class="${i === w ? "w" : ""}">${esc(p)}</span><span class="${i === w ? "w" : ""}">${s.w[i]}</span>`).join("")}</button>`; };
+function showEvent() {
+  const e = events[location.hash.slice(1)]; if (!e) return;
+  document.querySelectorAll(".sel").forEach(el => el.classList.remove("sel"));
+  document.querySelectorAll(`[data-id="${e.id}"]`).forEach(el => el.classList.add("sel"));
+  const stage = (s, i) => s.series.map((x, j) => card(x, `${i}.${j}`)).join("");
+  const kind = k => e.stages.map((s, i) => [s, i]).filter(([s]) => s.kind === k);
+  let out = `<h2>${esc(e.name)}</h2><div class="muted">${when(e)} · ${e.demos} demos</div>`;
+  for (const side of [0, 1]) {
+    const cols = kind("bracket").filter(([s]) => s.side === side);
+    if (cols.length) out += `<h3>${side ? "Losers bracket" : cols.length > 1 ? "Bracket" : "Playoffs"}</h3><div class="bracket">${cols.map(([s, i]) =>
+      `<div class="col"><span class="muted">${esc(s.name)}</span>${stage(s, i)}</div>`).join("")}</div>`;
+  }
+  for (const [s, i] of kind("groups")) out += `<h3>${esc(s.name)}</h3><div class="grid">${stage(s, i)}</div>`;
+  for (const [s, i] of kind("other")) out += `<details><summary>${esc(s.name)} <span class="muted">(${s.series.length} pairings)</span></summary><div class="grid">${stage(s, i)}</div></details>`;
+  $("#event").innerHTML = out + `<div id="games"></div>`;
+  $("#event").querySelectorAll(".series").forEach(b => b.onclick = () => showSeries(e, b));
+}
+
+// Series view: every map with its frag score and every demo of it (each POV), linked to the file.
+const link = p => "file://" + (DATA.root + "/" + p).split("/").map(encodeURIComponent).join("/");
+function showSeries(e, b) {
+  document.querySelectorAll(".series.sel").forEach(el => el.classList.remove("sel")); b.classList.add("sel");
+  const [i, j] = b.dataset.key.split(".").map(Number), st = e.stages[i], s = st.series[j];
+  $("#games").innerHTML = `<h3>${esc(s.p[0])} vs ${esc(s.p[1])} · ${esc(st.name)}</h3><table><tr><th>Map</th><th>Score</th><th>Length</th><th>Demos</th></tr>${s.games.map(g =>
+    `<tr><td>${esc(g.map)}</td><td>${g.f[0]} – ${g.f[1]}</td><td>${Math.floor(g.dur / 60)}:${String(g.dur % 60).padStart(2, "0")}</td><td>${g.demos.map(d =>
+      `<a href="${link(d.path)}" title="${esc(d.path)}">${esc(d.pov)} POV</a> <span class="muted">dm_${d.proto} · ${d.src.join(", ")}</span>`).join("<br>")}</td></tr>`).join("")}</table>`;
+  $("#games").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+addEventListener("hashchange", showEvent);
+renderList(); showEvent();
+</script>
+</body>
+</html>

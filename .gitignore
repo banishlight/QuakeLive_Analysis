@@ -37,3 +37,4 @@
 # Build output
 parser/qlparse
 parser/heatmap
+timeline/data.js
