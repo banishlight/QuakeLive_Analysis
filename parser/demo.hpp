@@ -9,6 +9,7 @@
 #include <functional>
 #include <istream>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -262,3 +263,37 @@ private:
         if (onSnapshot) onSnapshot(s);
     }
 };
+
+// Quake Live numbering (protocol 73+), see UberDemoTools look_up_tables.cpp.
+enum { ET_PLAYER = 1, ET_ITEM, ET_MISSILE, ET_EVENTS = 13, EF_DEAD = 1, EV_ITEM_PICKUP = 15, EV_OBITUARY = 58, EV_EVENT_BITS = 0x300, PM_SPECTATOR = 2,
+       STAT_HEALTH = 0, STAT_ARMOR = 4, PERS_HITS = 1, PERS_SPAWN_COUNT = 4, PERS_ATTACKER = 6,
+       CS_PLAYERS = 529, MAX_CLIENTS = 64 };
+
+const std::vector<std::string> kWeapons = {"unknown", "shotgun", "gauntlet", "machinegun", "grenade",
+    "grenade_splash", "rocket", "rocket_splash", "plasma", "plasma_splash", "railgun", "lightning", "bfg",
+    "bfg_splash", "water", "slime", "lava", "crush", "telefrag", "falling", "suicide", "target_laser",
+    "trigger_hurt", "nailgun", "chaingun", "proximity_mine", "kamikaze", "juiced", "grapple", "switch_teams",
+    "thaw", "lightning_discharge", "hmg", "railgun_headshot"};
+
+const std::vector<std::string> kItems = {"none", "armor_shard", "yellow_armor", "red_armor", "green_armor",
+    "health_5", "health_25", "health_50", "mega_health", "gauntlet", "shotgun", "machinegun", "grenade_launcher",
+    "rocket_launcher", "lightning_gun", "railgun", "plasma_gun", "bfg", "grappling_hook", "ammo_shells",
+    "ammo_bullets", "ammo_grenades", "ammo_cells", "ammo_lightning", "ammo_rockets", "ammo_slugs", "ammo_bfg",
+    "teleporter", "medkit", "quad", "battle_suit", "haste", "invisibility", "regeneration", "flight", "red_flag",
+    "blue_flag", "kamikaze", "portal", "invulnerability", "ammo_nails", "ammo_mines", "ammo_belt", "scout",
+    "guard", "doubler", "ammo_regen", "neutral_flag", "red_cube", "blue_cube", "nailgun", "proximity_launcher",
+    "chaingun", "spawn_armor", "heavy_machinegun", "ammo_hmg", "ammo_pack", "key_silver", "key_gold", "key_master"};
+
+inline std::string lookup(const std::vector<std::string>& table, int i) { return i >= 0 && i < (int)table.size() ? table[i] : "unknown"; }
+
+// Value for key in an info string such as "\mapname\toxicity\g_gametype\1".
+inline std::string info(const std::string& s, const std::string& key) {
+    std::stringstream ss(s.starts_with('\\') ? s.substr(1) : s);
+    for (std::string k, v; std::getline(ss, k, '\\') && std::getline(ss, v, '\\');) if (k == key) return v;
+    return "";
+}
+
+inline std::string stripColors(std::string s) {  // "^1Red^7Name" -> "RedName"
+    for (size_t i; (i = s.find('^')) != std::string::npos && i + 1 < s.size();) s.erase(i, 2);
+    return s;
+}
