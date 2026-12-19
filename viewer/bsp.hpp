@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
+#include <map>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -18,21 +20,23 @@ struct BspSurf { int32_t shader, fog, type, firstVert, numVerts, firstIndex, num
 
 inline Vector3 toRl(const float* p) { return {p[0], p[2], -p[1]}; }  // Quake is z-up, raylib y-up
 
-// Draws the map lit by its lightmap texture, leaving out everything above a cut height (to see into lower floors).
+// Draws the map lit by its lightmap texture, leaving out everything above a cut height (to see into lower floors),
+// in colour or in gray (to keep coloured marks readable on top).
 const char* kMapVs = R"(#version 330
 in vec3 vertexPosition; in vec2 vertexTexCoord; in vec4 vertexColor; uniform mat4 mvp; out vec2 uv; out vec4 color; out float height;
 void main() { uv = vertexTexCoord; color = vertexColor; height = vertexPosition.y; gl_Position = mvp * vec4(vertexPosition, 1.0); })";
 const char* kMapFs = R"(#version 330
-in vec2 uv; in vec4 color; in float height; uniform sampler2D texture0; uniform float cut; out vec4 o;
-void main() { if (height > cut) discard; o = texture(texture0, uv) * color; })";
+in vec2 uv; in vec4 color; in float height; uniform sampler2D texture0; uniform float cut, gray; out vec4 o;
+void main() { if (height > cut) discard; o = texture(texture0, uv) * color; o.rgb = mix(o.rgb, vec3(dot(o.rgb, vec3(0.3, 0.59, 0.11)) * 0.8), gray); })";
 
 struct World {
     Model model[2];  // solid surfaces, and see-through ones (grates, glass, water) that shots pass
-    int cutLoc;
+    int cutLoc, grayLoc;
     std::vector<std::tuple<BoundingBox, int, int>> parts;  // each solid surface's bounds and vertex range, so rays skip most of the map
 
-    void draw(float cut) const {
+    void draw(float cut, float gray = 0) const {
         SetShaderValue(model[0].materials[0].shader, cutLoc, &cut, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(model[0].materials[0].shader, grayLoc, &gray, SHADER_UNIFORM_FLOAT);
         DrawModel(model[0], {}, 1, WHITE);
         rlDisableDepthMask(), rlDisableBackfaceCulling();  // see-through surfaces over the solid ones, from both sides
         DrawModel(model[1], {}, 1, WHITE);
@@ -140,7 +144,7 @@ inline World loadBsp(const std::string& file) {
     Texture lightmaps = LoadTextureFromImage(atlas);
     SetTextureFilter(lightmaps, TEXTURE_FILTER_BILINEAR);
     Shader shader = LoadShaderFromMemory(kMapVs, kMapFs);
-    w.cutLoc = GetShaderLocation(shader, "cut");
+    w.cutLoc = GetShaderLocation(shader, "cut"), w.grayLoc = GetShaderLocation(shader, "gray");
     for (int g = 0; g < 2; g++) {
         auto &tris = group[g];
         auto &colors = groupColors[g];
@@ -159,4 +163,42 @@ inline World loadBsp(const std::string& file) {
     }
     UnloadImage(atlas);
     return w;
+}
+
+// Early Quake Live builds used id's internal map names.
+const std::map<std::string, std::string> kMapAliases = {{"qzdm6", "campgrounds"}, {"qzdm13", "lostworld"},
+    {"qztourney4", "verticalvengeance"}, {"qztourney6", "almostlost"}, {"qztourney7", "furiousheights"},
+    {"qztourney9", "houseofdecay"}, {"ztntourney1", "bloodrun"}, {"qzca2", "trinity"},
+    {"campgroundsintel", "campgrounds"}, {"bloodrunintel", "bloodrun"}, {"bloodrunblue", "bloodrun"}};
+
+inline std::string trim(std::string s) { s.erase(0, s.find_first_not_of(" \t")); s.erase(s.find_last_not_of(" \t") + 1); return s; }
+
+// "key = value" lines from ~/.config/qlanalysis.cfg, written with defaults on first run.
+inline std::map<std::string, std::string> config() {
+    std::string home = getenv("HOME"), path = home + "/.config/qlanalysis.cfg";
+    if (!std::ifstream(path)) std::ofstream(path) << "quake_live = " << home << "/.local/share/Steam/steamapps/common/Quake Live\n";
+    std::map<std::string, std::string> cfg;
+    std::ifstream in(path);
+    for (std::string l; std::getline(in, l);)
+        if (size_t eq = l.find('='); eq != l.npos && l[0] != '#') cfg[trim(l.substr(0, eq))] = trim(l.substr(eq + 1));
+    return cfg;
+}
+
+inline std::string unzip(const std::string& zip, const std::string& member) {  // one file out of a .pk3
+    auto quote = [](std::string s) { for (size_t i = 0; (i = s.find('\'', i)) != s.npos; i += 4) s.replace(i, 1, "'\\''"); return "'" + s + "'"; };
+    FILE* p = popen(("unzip -p " + quote(zip) + " " + quote(member)).c_str(), "r");
+    std::string out;
+    char buf[1 << 16];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, p)) > 0;) out.append(buf, n);
+    pclose(p);
+    return out;
+}
+
+
+// The map a match was played on, under the name Quake Live ships it as, and its .bsp (empty if not found).
+inline std::pair<std::string, std::string> mapOf(const std::string& mapname) {
+    std::string map = mapname;
+    std::transform(map.begin(), map.end(), map.begin(), ::tolower);
+    if (kMapAliases.count(map)) map = kMapAliases.at(map);
+    return {map, unzip(config()["quake_live"] + "/baseq3/pak00.pk3", "maps/" + map + ".bsp")};
 }
